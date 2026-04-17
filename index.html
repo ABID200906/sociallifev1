@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SociaLife - Final Version</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #F8F9F5;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .glass-nav {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0); }
+            50% { transform: translateY(-10px) rotate(3deg); }
+        }
+        .animate-float { animation: float 4s ease-in-out infinite; }
+        
+        .active-tab { color: #059669; }
+
+        .btn-primary {
+            background-color: #059669;
+            color: white;
+            transition: all 0.2s;
+        }
+        .btn-primary:active { transform: scale(0.95); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        @keyframes music-wave {
+            0%, 100% { height: 4px; }
+            50% { height: 12px; }
+        }
+        .wave-bar {
+            width: 2px;
+            background: currentColor;
+            animation: music-wave 1s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="max-w-md mx-auto shadow-2xl min-h-screen bg-white overflow-hidden relative">
+
+    <!-- Splash Screen -->
+    <div id="splash-screen" class="fixed inset-0 z-[100] bg-emerald-900 flex flex-col items-center justify-center text-white transition-opacity duration-700">
+        <div class="bg-white/10 p-8 rounded-[3rem] animate-bounce mb-6">
+            <i data-lucide="leaf" class="w-16 h-16 text-emerald-400"></i>
+        </div>
+        <h1 class="text-4xl font-extrabold tracking-tighter">SociaLife</h1>
+        <p class="text-emerald-300 mt-2 font-medium opacity-60 text-center px-6">Berbagi Aksi Hijau, Menginspirasi Dunia</p>
+    </div>
+
+    <!-- Auth Screen -->
+    <div id="auth-screen" class="hidden fixed inset-0 z-[90] bg-[#F8F9F5] flex flex-col items-center justify-center p-8 text-center">
+        <div class="mb-12">
+            <div class="bg-emerald-600 w-24 h-24 rounded-[2.5rem] flex items-center justify-center text-white shadow-2xl mx-auto mb-6">
+                <i data-lucide="leaf" class="w-12 h-12"></i>
+            </div>
+            <h2 class="text-4xl font-extrabold text-slate-900 tracking-tight">SociaLife</h2>
+            <p class="text-slate-500 mt-2">Gabung bersama komunitas penjaga bumi!</p>
+        </div>
+        
+        <div class="w-full space-y-4">
+            <button onclick="handleAuth('google')" class="w-full bg-white border border-slate-100 flex items-center justify-center gap-4 py-5 rounded-full shadow-xl active:scale-95 transition-all">
+                <div class="w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-black italic">G</div>
+                <span class="font-bold text-slate-700">Masuk dengan Google</span>
+            </button>
+            
+            <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Atau untuk Uji Coba</p>
+            
+            <button onclick="enterDemoMode()" class="w-full bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center gap-4 py-4 rounded-full active:scale-95 transition-all">
+                <i data-lucide="play-circle" class="w-5 h-5"></i>
+                <span class="font-bold">Gunakan Mode Demo (Tanpa Login)</span>
+            </button>
+        </div>
+        
+        <div id="debug-helper" class="mt-10 p-4 bg-red-50 rounded-2xl border border-red-100 hidden">
+            <p class="text-[10px] text-red-600 font-bold text-left leading-relaxed">
+                <b>DEBUG INFO:</b> Layanan Auth belum aktif. <br>
+                1. Masuk ke Firebase Console <br>
+                2. Build > Authentication > Get Started <br>
+                3. Aktifkan 'Anonymous' atau 'Google'
+            </p>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div id="app" class="hidden h-screen flex flex-col relative">
+        <!-- Top Header -->
+        <header id="top-header" class="px-6 py-4 flex justify-between items-center bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-slate-50">
+            <h1 class="text-2xl font-extrabold text-emerald-900 tracking-tighter">SociaLife</h1>
+            <div class="flex items-center gap-2">
+                <!-- Notification Bell -->
+                <button onclick="openNotifications()" class="relative p-2 hover:bg-slate-50 rounded-xl transition-colors">
+                    <i data-lucide="bell" class="w-6 h-6 text-slate-700"></i>
+                    <span id="notif-dot" class="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full"></span>
+                </button>
+                <!-- Messages -->
+                <button onclick="switchTab('messages')" class="relative p-2 hover:bg-slate-50 rounded-xl transition-colors">
+                    <i data-lucide="message-circle" class="w-6 h-6 text-slate-700"></i>
+                    <span id="unread-dot" class="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full hidden"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Pages Container -->
+        <div id="pages-container" class="flex-1 overflow-y-auto no-scrollbar pb-24 bg-slate-50">
+            
+            <!-- Feed Page -->
+            <section id="page-feed" class="page space-y-2 pt-0">
+                <!-- Stories Section (Instagram Style) -->
+                <div class="bg-white border-b border-slate-100 py-3">
+                    <div id="stories-list" class="flex gap-4 px-4 overflow-x-auto no-scrollbar items-start">
+                        <!-- Stories di-render via JS -->
+                    </div>
+                </div>
+                
+                <div id="posts-list" class="space-y-2"></div>
+            </section>
+
+            <!-- Challenges Page -->
+            <section id="page-challenges" class="page hidden px-6 pt-6">
+                <header class="mb-8">
+                    <h2 class="text-3xl font-black text-slate-900 tracking-tight">Misi Harian</h2>
+                    <p class="text-slate-500 font-medium">Lakukan aksi & kumpulkan XP!</p>
+                </header>
+                <div id="challenges-list" class="space-y-4"></div>
+            </section>
+
+            <!-- Create Page -->
+            <section id="page-create" class="page hidden px-6 pt-6">
+                <h2 class="text-2xl font-bold mb-6">Bagikan Aksi Hijau</h2>
+                
+                <!-- State: Demo Mode / Not Logged In -->
+                <div id="create-restricted-state" class="hidden flex-col items-center justify-center py-12 text-center">
+                    <div class="w-24 h-24 bg-slate-50 rounded-[2.5rem] flex items-center justify-center mb-6 shadow-inner border border-slate-100">
+                        <i data-lucide="lock" class="w-10 h-10 text-slate-400"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">Fitur Terkunci</h3>
+                    <p class="text-slate-500 text-sm mb-8 px-4 leading-relaxed">Kamu masih dalam Mode Demo. Masuk menggunakan akun untuk membagikan aksi hijau dan berinteraksi dengan komunitas!</p>
+                    <button onclick="exitDemoAndLogin()" class="bg-emerald-600 text-white px-8 py-4 rounded-full font-bold shadow-xl shadow-emerald-200 flex items-center justify-center gap-2 active:scale-95 transition-all w-full">
+                        <i data-lucide="log-in" class="w-5 h-5"></i> Mulai Login
+                    </button>
+                </div>
+
+                <!-- State: Logged In / Form -->
+                <div id="create-form-state" class="space-y-6">
+                    <div class="bg-slate-100 aspect-square rounded-[2rem] flex flex-col items-center justify-center border-2 border-dashed border-slate-300 text-slate-400 relative overflow-hidden transition-all hover:border-emerald-500 hover:bg-slate-50">
+                        <i data-lucide="image-plus" class="w-12 h-12 mb-3 text-slate-400"></i>
+                        <span class="text-xs font-bold px-8 text-center text-slate-500">Ketuk untuk Ambil/Pilih Foto Aksi</span>
+                        <input type="file" class="absolute inset-0 opacity-0 cursor-pointer" onchange="previewImage(this)" accept="image/*">
+                        <img id="img-preview" class="absolute inset-0 w-full h-full object-cover hidden">
+                    </div>
+                    
+                    <div class="bg-white p-2 rounded-[2rem] border border-slate-100 shadow-sm">
+                        <select id="post-music-select" class="w-full bg-slate-50 p-4 rounded-2xl text-sm font-bold border-none outline-none focus:ring-2 focus:ring-emerald-500/20 mb-2">
+                            <option value="">🎵 Tanpa Musik</option>
+                            <option value="Nature Whisper">🌿 Nature Whisper</option>
+                            <option value="Forest Chill">🌲 Forest Chill</option>
+                            <option value="Earth Beat">🌍 Earth Beat</option>
+                        </select>
+                        <textarea id="post-caption" class="w-full bg-transparent p-4 h-24 text-sm outline-none resize-none" placeholder="Ceritakan aksimu hari ini..."></textarea>
+                    </div>
+                    
+                    <button onclick="createPost()" id="btn-post" class="w-full btn-primary py-5 rounded-full font-bold shadow-xl shadow-emerald-100 flex justify-center items-center gap-2">
+                        <i data-lucide="send" class="w-5 h-5"></i> Post Sekarang
+                    </button>
+                </div>
+            </section>
+
+            <!-- Messages Page -->
+            <section id="page-messages" class="page hidden px-6 pt-6">
+                <h2 class="text-2xl font-bold mb-4">Pesan</h2>
+                <div class="bg-white p-5 rounded-[2rem] border border-slate-100 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-emerald-600 rounded-2xl flex items-center justify-center text-white"><i data-lucide="users"></i></div>
+                        <div>
+                            <h4 class="font-bold text-sm">Grup Global</h4>
+                            <p class="text-[10px] text-emerald-600 font-bold uppercase tracking-widest">Online</p>
+                        </div>
+                    </div>
+                    <button onclick="openChat()" class="bg-slate-900 text-white px-5 py-2 rounded-xl text-xs font-bold">Buka</button>
+                </div>
+            </section>
+
+            <!-- Profile Page -->
+            <section id="page-profile" class="page hidden">
+                <div class="px-6 pt-10 text-center relative">
+                    <button onclick="openEditProfile()" class="absolute top-10 right-6 bg-slate-50 p-3 rounded-2xl"><i data-lucide="settings" class="w-5 h-5"></i></button>
+                    <div class="w-28 h-28 bg-emerald-100 rounded-[3rem] mx-auto flex items-center justify-center border-4 border-white shadow-xl mb-4">
+                        <i data-lucide="user" class="w-12 h-12 text-emerald-600"></i>
+                    </div>
+                    <h3 id="profile-name" class="text-2xl font-extrabold text-slate-900">@EcoUser</h3>
+                    <p id="profile-bio" class="text-xs text-slate-500 mt-2 italic px-8">Mencintai Bumi.</p>
+                    
+                    <div class="grid grid-cols-5 gap-1.5 mt-8 px-2">
+                        <div class="bg-white py-3 rounded-2xl border border-slate-50 shadow-sm"><h4 id="follower-count" class="font-black text-sm text-emerald-900">0</h4><p class="text-[7px] text-slate-400 uppercase mt-1">Followers</p></div>
+                        <div class="bg-white py-3 rounded-2xl border border-slate-50 shadow-sm"><h4 id="following-count" class="font-black text-sm text-emerald-900">0</h4><p class="text-[7px] text-slate-400 uppercase mt-1">Following</p></div>
+                        <div class="bg-white py-3 rounded-2xl border border-slate-50 shadow-sm"><h4 id="user-post-count" class="font-black text-sm text-emerald-900">0</h4><p class="text-[7px] text-slate-400 uppercase mt-1">Posts</p></div>
+                        <div class="bg-white py-3 rounded-2xl border border-slate-50 shadow-sm"><h4 id="user-streak-display" class="font-black text-sm text-emerald-900">1</h4><p class="text-[7px] text-slate-400 uppercase mt-1">Streak</p></div>
+                        <div class="bg-white py-3 rounded-2xl border border-slate-50 shadow-sm"><h4 id="user-xp-display" class="font-black text-sm text-emerald-900">0</h4><p class="text-[7px] text-slate-400 uppercase mt-1">XP</p></div>
+                    </div>
+                    
+                    <!-- Notification Permission Button -->
+                    <div class="mt-6 px-2">
+                        <button onclick="requestNotificationPermission()" class="w-full bg-slate-50 hover:bg-slate-100 text-slate-700 py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors border border-slate-200">
+                            <i data-lucide="bell-ring" class="w-4 h-4"></i> Aktifkan Notifikasi Perangkat
+                        </button>
+                    </div>
+
+                    <div id="user-posts-grid" class="grid grid-cols-3 gap-2 mt-8 mb-24 px-2"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Modals -->
+        
+        <!-- Chat Modal Panel -->
+        <div id="chat-modal" class="hidden fixed inset-0 z-[140] bg-white flex flex-col animate-in slide-in-from-bottom">
+            <header class="px-6 py-5 border-b flex items-center gap-4 bg-slate-50 sticky top-0">
+                <button onclick="closeChat()" class="p-2 bg-white rounded-xl shadow-sm"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-emerald-600 rounded-full flex items-center justify-center text-white"><i data-lucide="users" class="w-5 h-5"></i></div>
+                    <div>
+                        <h4 class="font-extrabold text-sm text-slate-900">Grup Global</h4>
+                        <p class="text-[10px] text-emerald-600 font-bold uppercase">Online</p>
+                    </div>
+                </div>
+            </header>
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-4 bg-white no-scrollbar">
+                <!-- Chat render here -->
+            </div>
+            <div class="p-4 flex gap-2 border-t bg-slate-50 pb-8">
+                <input id="message-input" type="text" onkeypress="if(event.key === 'Enter') sendMessage()" class="flex-1 bg-white px-6 py-3 rounded-full text-sm border border-slate-200 outline-none focus:border-emerald-500 transition-colors" placeholder="Tulis pesan ke global...">
+                <button onclick="sendMessage()" class="bg-emerald-600 text-white p-3 rounded-full shadow-md active:scale-95 transition-transform"><i data-lucide="send" class="w-5 h-5"></i></button>
+            </div>
+        </div>
+
+        <!-- Notifications Modal Panel -->
+        <div id="notifications-modal" class="hidden fixed inset-0 z-[130] bg-white flex flex-col animate-in slide-in-from-right">
+            <header class="px-6 py-5 border-b flex items-center gap-4 bg-white sticky top-0">
+                <button onclick="closeNotifications()" class="p-2 bg-slate-50 rounded-xl"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                <h4 class="font-extrabold text-lg">Notifikasi</h4>
+            </header>
+            <div id="notifications-list" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
+                <!-- Data notifikasi masuk ke sini -->
+            </div>
+        </div>
+
+        <!-- Edit Profile Modal -->
+        <div id="edit-profile-modal" class="hidden fixed inset-0 z-[130] bg-white p-8 animate-in slide-in-from-right">
+            <button onclick="closeEditProfile()" class="mb-10 p-3 bg-slate-50 rounded-2xl"><i data-lucide="arrow-left"></i></button>
+            <h2 class="text-xl font-black mb-8">Edit Profil</h2>
+            <div class="space-y-6">
+                <input id="edit-name-input" type="text" class="w-full bg-slate-50 p-4 rounded-2xl font-bold" placeholder="Nama Baru">
+                <textarea id="edit-bio-input" class="w-full bg-slate-50 p-4 rounded-2xl h-32" placeholder="Bio Baru"></textarea>
+                <button onclick="saveProfile()" class="w-full btn-primary py-5 rounded-full font-bold">Simpan</button>
+            </div>
+        </div>
+
+        <!-- Camera Modal -->
+        <div id="camera-modal" class="hidden fixed inset-0 z-[120] bg-slate-950 flex flex-col items-center justify-center p-8">
+            <button onclick="closeCamera()" class="absolute top-10 right-10 text-white/40"><i data-lucide="x" class="w-10 h-10"></i></button>
+            <div class="w-full max-w-md aspect-[3/4] border-4 border-dashed border-white/20 rounded-[4rem] flex flex-col items-center justify-center relative overflow-hidden">
+                <i data-lucide="camera" class="w-16 h-16 text-white/20"></i>
+                <input type="file" onchange="handleChallengePhoto(this)" class="absolute inset-0 opacity-0 cursor-pointer" accept="image/*">
+                <img id="challenge-img-preview" class="absolute inset-0 w-full h-full object-cover hidden">
+            </div>
+            <p class="text-white text-xs mt-6 opacity-60">Ketuk kotak untuk pilih foto bukti</p>
+            <button id="camera-capture-btn" disabled class="mt-8 w-20 h-20 bg-white rounded-full border-[8px] border-white/20 flex items-center justify-center">
+                <div class="w-12 h-12 border-4 border-emerald-600 rounded-full"></div>
+            </button>
+        </div>
+
+        <!-- Story Viewer Modal -->
+        <div id="story-viewer-modal" class="hidden fixed inset-0 z-[150] bg-black flex flex-col animate-in fade-in zoom-in-95 duration-200">
+            <!-- Progress Bar -->
+            <div class="absolute top-0 left-0 right-0 p-4 flex gap-1 z-20 pt-6">
+                <div class="h-1 bg-white/30 rounded-full flex-1 overflow-hidden">
+                    <div id="story-progress" class="h-full bg-white w-0"></div>
+                </div>
+            </div>
+            
+            <!-- Header -->
+            <div class="absolute top-10 left-4 right-4 flex justify-between items-center z-20 text-white">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-full bg-slate-600 flex items-center justify-center text-xs font-bold overflow-hidden border border-white/20" id="story-viewer-avatar-container">
+                        <span id="story-viewer-avatar">U</span>
+                    </div>
+                    <span class="font-bold text-sm drop-shadow-md" id="story-viewer-name">@User</span>
+                    <span class="text-white/60 text-xs ml-2 font-medium drop-shadow-md">1j</span>
+                </div>
+                <button onclick="closeStory()" class="p-2 active:scale-90 transition-transform"><i data-lucide="x" class="w-6 h-6 drop-shadow-md"></i></button>
+            </div>
+            
+            <!-- Media Image -->
+            <img id="story-viewer-img" class="w-full h-full object-cover rounded-xl mt-2 mb-20 relative z-10">
+            
+            <!-- Story Reply / Actions Bottom Bar -->
+            <div class="absolute bottom-0 left-0 right-0 p-4 pb-6 bg-gradient-to-t from-black/80 to-transparent flex gap-3 items-center z-20">
+                <input type="text" placeholder="Kirim pesan..." class="flex-1 bg-transparent border border-white/50 rounded-full px-5 py-3 text-white text-sm outline-none focus:border-white transition-colors backdrop-blur-sm">
+                <button onclick="addNotification('Menyukai Cerita', 'Kamu menyukai cerita ini!')" class="text-white p-2 hover:text-red-500 transition-colors active:scale-90"><i data-lucide="heart" class="w-7 h-7"></i></button>
+                <button onclick="addNotification('Berbagi', 'Membagikan cerita ke pesan langsung.')" class="text-white p-2 hover:text-blue-400 transition-colors active:scale-90"><i data-lucide="send" class="w-7 h-7"></i></button>
+            </div>
+        </div>
+
+        <!-- Nav -->
+        <nav class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[95%] glass-nav px-6 py-4 flex justify-between items-center rounded-full shadow-2xl z-50">
+            <button onclick="switchTab('feed')" id="nav-feed" class="active-tab"><i data-lucide="home"></i></button>
+            <button onclick="switchTab('challenges')" id="nav-challenges" class="text-slate-400"><i data-lucide="zap"></i></button>
+            <button onclick="switchTab('create')" id="nav-create" class="text-slate-400"><i data-lucide="plus-circle"></i></button>
+            <button onclick="switchTab('profile')" id="nav-profile" class="text-slate-400"><i data-lucide="user-circle"></i></button>
+        </nav>
+    </div>
+
+    <script>
+        // --- 1. CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyD2vM1dU_YuLGPYtPqN8DqM_qxq4CqDLLU",
+            authDomain: "ecopulse-f8b26.firebaseapp.com",
+            projectId: "ecopulse-f8b26",
+            storageBucket: "ecopulse-f8b26.firebasestorage.app",
+            messagingSenderId: "369786445975",
+            appId: "1:369786445975:web:7f5ba5f376b0cb742309d2",
+            measurementId: "G-F5YYBX6TD0"
+        };
+
+        const finalConfig = (typeof __firebase_config !== 'undefined') ? JSON.parse(__firebase_config) : firebaseConfig;
+        
+        try { firebase.initializeApp(finalConfig); } catch (e) { console.error("Firebase Error:", e); }
+
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const appId = (typeof __app_id !== 'undefined') ? __app_id : 'ecopulse-v-debug';
+
+        // --- 2. STATE ---
+        let currentUser = null;
+        let isDemoMode = false;
+        let userStats = { xp: 0, streak: 1, completedTasks: [], bio: "Penyelamat Bumi", displayName: "Eco Explorer", followers: 0, following: 0 };
+        let allPosts = [];
+        let allStories = [];
+        
+        // State Tambahan untuk Fitur Interaktif
+        let chatMessages = [];
+        let savedPosts = new Set();
+        let myStory = null; // State untuk menyimpan foto cerita pengguna
+        let storyTimer = null; // Timer progres bar
+
+        // --- 3. NOTIFICATION SYSTEM ---
+        let appNotifications = [
+            { id: 1, title: 'Selamat Datang!', message: 'Terima kasih telah bergabung di SociaLife.', time: 'Baru saja', read: false }
+        ];
+
+        // Meminta izin Push Notification (Sistem Handphone/Browser)
+        const requestNotificationPermission = () => {
+            if ("Notification" in window) {
+                Notification.requestPermission().then(permission => {
+                    if (permission === "granted") {
+                        addNotification("Notifikasi Aktif", "Kamu akan menerima info aksi hijau terbaru.");
+                    } else if (permission === "denied") {
+                        alert("Izin notifikasi diblokir. Kamu bisa mengaktifkannya di pengaturan browser/hp.");
+                    }
+                });
+            } else {
+                alert("Browser/Perangkat Anda tidak mendukung notifikasi push.");
+            }
+        };
+
+        // Menambahkan notifikasi baru
+        const addNotification = (title, message) => {
+            // Tambahkan ke Panel
+            appNotifications.unshift({ id: Date.now(), title, message, time: 'Baru saja', read: false });
+            document.getElementById('notif-dot').classList.remove('hidden');
+            
+            // Trigger Push Notification (jika diizinkan)
+            if ("Notification" in window && Notification.permission === "granted") {
+                new Notification(title, { body: message, icon: 'https://cdn-icons-png.flaticon.com/512/892/892917.png' });
+            }
+
+            // Render ulang jika panel sedang terbuka
+            if (!document.getElementById('notifications-modal').classList.contains('hidden')) {
+                renderNotifications();
+            }
+        };
+
+        const openNotifications = () => {
+            document.getElementById('notifications-modal').classList.remove('hidden');
+            document.getElementById('notif-dot').classList.add('hidden');
+            appNotifications.forEach(n => n.read = true); // Tandai semua sudah dibaca
+            renderNotifications();
+        };
+
+        const closeNotifications = () => {
+            document.getElementById('notifications-modal').classList.add('hidden');
+        };
+
+        const renderNotifications = () => {
+            const list = document.getElementById('notifications-list');
+            list.innerHTML = '';
+            if (appNotifications.length === 0) {
+                list.innerHTML = `<div class="text-center text-slate-400 mt-10 text-sm font-medium">Belum ada notifikasi</div>`;
+                return;
+            }
+            appNotifications.forEach(n => {
+                list.innerHTML += `
+                    <div class="bg-white p-4 rounded-2xl border border-slate-100 flex gap-4 items-start shadow-sm transition-all ${n.read ? 'opacity-60' : 'bg-emerald-50/20 border-emerald-100'}">
+                        <div class="p-2.5 bg-emerald-100 rounded-full text-emerald-600 shrink-0">
+                            <i data-lucide="bell" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h5 class="font-bold text-sm text-slate-800">${n.title}</h5>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">${n.message}</p>
+                            <span class="text-[10px] text-slate-400 mt-2 block font-medium">${n.time}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            lucide.createIcons();
+        };
+
+        // --- 4. LIFECYCLE ---
+        window.onload = () => {
+            lucide.createIcons();
+            setTimeout(() => {
+                document.getElementById('splash-screen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('splash-screen').classList.add('hidden');
+                    checkUser();
+                }, 700);
+            }, 3000);
+        };
+
+        const checkUser = () => {
+            auth.onAuthStateChanged(user => {
+                if (user && !isDemoMode) {
+                    currentUser = user;
+                    startApp();
+                } else if (!isDemoMode) {
+                    document.getElementById('auth-screen').classList.remove('hidden');
+                }
+            });
+        };
+
+        const enterDemoMode = () => {
+            isDemoMode = true;
+            currentUser = { uid: 'demo_user_123' };
+            startApp();
+            requestNotificationPermission(); // Opsi memicu permintaan izin notifikasi
+        };
+
+        const handleAuth = async (type) => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    // Berfungsi untuk lingkungan pratinjau Canvas/Immersive
+                    await auth.signInWithCustomToken(__initial_auth_token);
+                } else if (type === 'google') {
+                    // Fitur Login Google Sungguhan
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    await auth.signInWithPopup(provider);
+                } else {
+                    await auth.signInAnonymously();
+                }
+            } catch (err) {
+                console.error("Auth Error:", err);
+                const debugBox = document.getElementById('debug-helper');
+                debugBox.innerHTML = `<p class="text-[10px] text-red-600 font-bold text-left leading-relaxed"><b>Gagal Login:</b> ${err.message}<br>Pastikan Anda telah mengaktifkan metode Sign-In Google di Firebase Authentication.</p>`;
+                debugBox.classList.remove('hidden');
+            }
+        };
+
+        const startApp = () => {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            loadData(); // loadData sekarang memuat post, story, dan profil real-time
+        };
+
+        const loadData = async () => {
+            if (!isDemoMode && currentUser) {
+                // 1. Fetch Posts Real-time
+                db.collection('artifacts').doc(appId).collection('public').doc('data').collection('posts')
+                  .onSnapshot(snap => {
+                      allPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a,b) => b.timestamp - a.timestamp);
+                      renderFeed();
+                      updateStatsUI();
+                  }, err => {
+                      console.error("Posts Error:", err);
+                      addNotification("Error Database", "Gagal memuat Feed. Cek Aturan/Rules Firestore Anda.");
+                  });
+
+                // 2. Fetch Stories Real-time
+                db.collection('artifacts').doc(appId).collection('public').doc('data').collection('stories')
+                  .onSnapshot(snap => {
+                      allStories = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a,b) => b.timestamp - a.timestamp);
+                      const myLatest = allStories.find(s => s.userId === currentUser.uid);
+                      myStory = myLatest ? myLatest.imageUrl : null;
+                      renderStories();
+                  }, err => console.error("Stories Error:", err));
+
+                // 3. Fetch User Profile Real-time (Privat)
+                db.collection('artifacts').doc(appId).collection('users').doc(currentUser.uid).collection('profile')
+                  .doc('stats').onSnapshot(snap => {
+                      if (snap.exists) {
+                          userStats = { ...userStats, ...snap.data() };
+                      } else {
+                          syncProfile(); // Buat profil baru jika belum ada
+                      }
+                      updateStatsUI();
+                      renderChallenges();
+                  }, err => console.error("Profile Error:", err));
+            } else {
+                renderFeed();
+                renderStories();
+                updateStatsUI();
+            }
+        };
+
+        const syncProfile = () => {
+            if (!isDemoMode && currentUser) {
+                db.collection('artifacts').doc(appId).collection('users').doc(currentUser.uid).collection('profile').doc('stats').set(userStats)
+                  .catch(err => console.error("Error saving profile:", err));
+            }
+        };
+
+        const exitDemoAndLogin = () => {
+            isDemoMode = false;
+            currentUser = null;
+            document.getElementById('app').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            switchTab('feed'); // Reset kembali ke halaman beranda
+        };
+
+        const switchTab = (tab) => {
+            document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`page-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => b.classList.add('text-slate-400'));
+            document.getElementById(`nav-${tab}`).classList.remove('text-slate-400');
+            document.getElementById(`nav-${tab}`).classList.add('active-tab');
+            if (tab === 'feed') renderFeed();
+            if (tab === 'challenges') renderChallenges();
+            
+            // Logika Visibilitas UI untuk Halaman Create
+            if (tab === 'create') {
+                if (isDemoMode) {
+                    document.getElementById('create-form-state').classList.add('hidden');
+                    document.getElementById('create-restricted-state').classList.remove('hidden');
+                    document.getElementById('create-restricted-state').classList.add('flex');
+                } else {
+                    document.getElementById('create-form-state').classList.remove('hidden');
+                    document.getElementById('create-restricted-state').classList.add('hidden');
+                    document.getElementById('create-restricted-state').classList.remove('flex');
+                }
+            }
+        };
+
+        // --- 5. FEATURES ---
+        const renderStories = () => {
+            const list = document.getElementById('stories-list');
+            list.innerHTML = '';
+            
+            // Logika "Cerita Anda" (Add/View Story)
+            if (!myStory) {
+                list.innerHTML += `
+                    <div class="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer relative">
+                        <div class="w-16 h-16 rounded-full bg-slate-100 p-[2px] relative" onclick="document.getElementById('story-upload-input').click()">
+                            <div class="w-full h-full bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 font-bold border-2 border-white overflow-hidden shadow-inner">
+                                <i data-lucide="user" class="w-8 h-8 mt-2 opacity-50"></i>
+                            </div>
+                            <div class="absolute bottom-0 right-0 bg-emerald-500 rounded-full text-white p-1 border-2 border-white shadow-sm active:scale-90 transition-transform">
+                                <i data-lucide="plus" class="w-3 h-3"></i>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-slate-500 font-medium">Cerita Anda</span>
+                        <input type="file" id="story-upload-input" class="hidden" accept="image/*" onchange="handleAddStory(this)">
+                    </div>
+                `;
+            } else {
+                list.innerHTML += `
+                    <div onclick="viewMyStory()" class="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
+                        <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-yellow-400 via-emerald-500 to-emerald-600 p-[2px] shadow-sm">
+                            <div class="w-full h-full bg-slate-100 rounded-full border-2 border-white overflow-hidden">
+                                <img src="${myStory}" class="w-full h-full object-cover">
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-slate-900 font-bold">Cerita Anda</span>
+                    </div>
+                `;
+            }
+            
+            // Render cerita orang lain secara Real-time dari Firebase
+            const otherStories = isDemoMode ? [] : allStories.filter(s => s.userId !== currentUser?.uid);
+            
+            if (otherStories.length === 0 && isDemoMode) {
+                // Mock Data untuk Demo
+                const mockStories = ['@BumiKita', '@HijauDaun'];
+                const mockImages = ['https://images.unsplash.com/photo-1518173946687-a4c8892bbd9f?w=400', 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=400'];
+                mockStories.forEach((name, idx) => {
+                    list.innerHTML += `
+                        <div onclick="viewOtherStory('${name}', '${mockImages[idx]}')" class="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer">
+                            <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-yellow-400 via-emerald-500 to-emerald-600 p-[2px] shadow-sm">
+                                <div class="w-full h-full bg-slate-100 rounded-full border-2 border-white overflow-hidden flex items-center justify-center font-bold text-slate-400">${name.charAt(1)}</div>
+                            </div>
+                            <span class="text-[10px] text-slate-700 font-medium">${name}</span>
+                        </div>
+                    `;
+                });
+            } else {
+                // Hilangkan duplikasi jika 1 user upload banyak story (tampilkan yang terbaru)
+                const uniqueStories = []; const seenUsers = new Set();
+                for (const s of otherStories) {
+                    if(!seenUsers.has(s.userId)) { seenUsers.add(s.userId); uniqueStories.push(s); }
+                }
+                
+                uniqueStories.forEach(story => {
+                    list.innerHTML += `
+                        <div onclick="viewOtherStory('${story.userName}', '${story.imageUrl}')" class="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
+                            <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-yellow-400 via-emerald-500 to-emerald-600 p-[2px] shadow-sm">
+                                <div class="w-full h-full bg-slate-100 rounded-full border-2 border-white overflow-hidden flex items-center justify-center font-bold text-slate-400">
+                                    ${(story.userName||'U').charAt(0)}
+                                </div>
+                            </div>
+                            <span class="text-[10px] text-slate-700 font-medium whitespace-nowrap overflow-hidden text-ellipsis w-16 text-center">${story.userName}</span>
+                        </div>
+                    `;
+                });
+            }
+            lucide.createIcons();
+        };
+
+        const renderFeed = () => {
+            const list = document.getElementById('posts-list');
+            list.innerHTML = '';
+            if (allPosts.length === 0) {
+                list.innerHTML = '<p class="text-center text-slate-400 mt-10 text-sm font-bold">Belum ada postingan. Jadilah yang pertama!</p>';
+            }
+            
+            allPosts.forEach(post => {
+                const card = document.createElement('div');
+                card.className = "bg-white pb-4 shadow-sm border-b border-slate-100";
+                
+                // Ambil data real-time dari properti post di Firebase
+                const isLiked = post.likedBy && currentUser ? post.likedBy.includes(currentUser.uid) : false;
+                const likeCount = post.likedBy ? post.likedBy.length : 0;
+                const comments = post.comments || [];
+                const lastComment = comments.length > 0 ? comments[comments.length - 1] : null;
+                const isSaved = savedPosts.has(post.id);
+                
+                card.innerHTML = `
+                    <!-- Header (Instagram/Twitter Style) -->
+                    <div class="px-4 py-3 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 bg-gradient-to-tr from-emerald-400 to-emerald-600 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-sm">
+                                ${(post.userName || 'E').substring(0,1).toUpperCase()}
+                            </div>
+                            <div class="flex flex-col">
+                                <h4 class="font-bold text-sm text-slate-900 leading-tight">${post.userName || '@User'}</h4>
+                                <span class="text-[10px] text-slate-400">Beberapa saat yang lalu</span>
+                            </div>
+                        </div>
+                        <button class="text-slate-400 hover:text-slate-600 transition-colors"><i data-lucide="more-horizontal" class="w-5 h-5"></i></button>
+                    </div>
+
+                    <!-- Media Content (TikTok/Reels Full-bleed Style) -->
+                    <div ondblclick="toggleLike('${post.id}')" class="w-full bg-slate-950 aspect-[4/5] sm:aspect-square relative flex items-center justify-center overflow-hidden cursor-pointer">
+                        <img src="${post.imageUrl}" class="w-full h-full object-cover transition-transform duration-500 hover:scale-105">
+                        ${post.music ? `
+                        <div class="absolute bottom-4 left-4 max-w-[60%] bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full text-white flex items-center gap-2 shadow-lg border border-white/10">
+                            <i data-lucide="music" class="w-3 h-3 shrink-0 animate-pulse"></i>
+                            <marquee scrollamount="3" class="text-[10px] font-medium leading-none">${post.music} - Original Audio</marquee>
+                        </div>
+                        ` : ''}
+                    </div>
+
+                    <!-- Actions Bar (Instagram/Twitter Style) -->
+                    <div class="px-4 py-3">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-4">
+                                <button id="btn-like-${post.id}" onclick="toggleLike('${post.id}')" class="transition-colors transform hover:scale-110 active:scale-95 ${isLiked ? 'text-red-500' : 'text-slate-800 hover:text-red-500'}">
+                                    <i data-lucide="heart" class="w-6 h-6 ${isLiked ? 'fill-red-500' : ''}"></i>
+                                </button>
+                                <button onclick="document.getElementById('comment-input-${post.id}').focus()" class="text-slate-800 hover:text-emerald-500 transition-colors transform hover:scale-110 active:scale-95"><i data-lucide="message-circle" class="w-6 h-6"></i></button>
+                                <button onclick="addNotification('Bagikan', 'Tautan postingan disalin ke papan klip!')" class="text-slate-800 hover:text-blue-500 transition-colors transform hover:scale-110 active:scale-95"><i data-lucide="send" class="w-6 h-6"></i></button>
+                            </div>
+                            <button id="btn-save-${post.id}" onclick="toggleSave('${post.id}')" class="transition-colors transform hover:scale-110 active:scale-95 ${isSaved ? 'text-yellow-500' : 'text-slate-800 hover:text-yellow-500'}">
+                                <i data-lucide="bookmark" class="w-6 h-6 ${isSaved ? 'fill-yellow-500' : ''}"></i>
+                            </button>
+                        </div>
+                        
+                        <!-- Likes Count -->
+                        <p class="font-bold text-xs text-slate-900 mb-1.5">${likeCount > 0 ? `Disukai ${likeCount} kali` : 'Jadilah yang pertama menyukai'}</p>
+
+                        <!-- Caption -->
+                        <p class="text-sm text-slate-800 leading-relaxed line-clamp-2">
+                            <span class="font-bold mr-1">${post.userName}</span>${post.caption}
+                        </p>
+
+                        <!-- Comments Section Real-time -->
+                        ${comments.length > 0 ? `<p class="text-slate-400 text-xs mt-2 cursor-pointer hover:text-slate-500">Lihat semua ${comments.length} komentar</p>` : ''}
+                        ${lastComment ? `<p class="text-xs mt-1"><span class="font-bold">${lastComment.userName}</span> ${lastComment.text}</p>` : ''}
+                        
+                        <div class="flex items-center gap-3 mt-3">
+                            <div class="w-6 h-6 bg-emerald-100 rounded-full shrink-0 flex items-center justify-center text-[10px] text-emerald-700 font-bold">
+                                ${userStats?.displayName?.charAt(0) || 'U'}
+                            </div>
+                            <input id="comment-input-${post.id}" type="text" onkeypress="if(event.key === 'Enter') handleComment('${post.id}')" placeholder="Tambahkan komentar..." class="text-xs bg-transparent outline-none flex-1 placeholder:text-slate-400 text-slate-800 border-b border-transparent focus:border-slate-200 pb-1 transition-colors">
+                        </div>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+            lucide.createIcons();
+        };
+
+        // --- FUNGSI INTERAKTIF BARU ---
+        const handleAddStory = async (input) => {
+            if (isDemoMode && !currentUser) return alert("Silakan login untuk menambah cerita.");
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    const imgBase64 = await compress(e.target.result);
+                    
+                    const storyData = { userId: currentUser.uid, userName: userStats.displayName, imageUrl: imgBase64, timestamp: Date.now() };
+                    
+                    if(!isDemoMode) {
+                        try {
+                            // Simpan ke Firestore Real-time
+                            await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('stories').add(storyData);
+                            addNotification("Cerita Ditambahkan!", "Cerita hijaumu sukses diunggah dan bisa dilihat pengikut.");
+                        } catch (error) {
+                            console.error("Error Add Story:", error);
+                            alert("Gagal menyimpan cerita! Pastikan Security Rules Firestore Anda sudah di-set ke 'allow read, write: if request.auth != null;'.");
+                        }
+                    } else {
+                        myStory = imgBase64;
+                        renderStories();
+                        addNotification("Cerita Ditambahkan!", "Cerita hijaumu sukses diunggah secara lokal.");
+                    }
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        };
+
+        const viewMyStory = () => {
+            openStoryViewer("Cerita Anda", myStory, true);
+        };
+
+        const viewOtherStory = (name, imgUrl) => {
+            openStoryViewer(name, imgUrl, false);
+        };
+
+        const openStoryViewer = (name, imgUrl, isMe) => {
+            const modal = document.getElementById('story-viewer-modal');
+            modal.classList.remove('hidden');
+            
+            // Set Header Modal Story
+            document.getElementById('story-viewer-name').innerText = name;
+            const avatarContainer = document.getElementById('story-viewer-avatar-container');
+            if(isMe && myStory) {
+                avatarContainer.innerHTML = `<img src="${myStory}" class="w-full h-full object-cover">`;
+            } else {
+                avatarContainer.innerHTML = `<span id="story-viewer-avatar">${name.charAt(1)}</span>`;
+            }
+            
+            // Set Media Gambar Story
+            document.getElementById('story-viewer-img').src = imgUrl;
+            
+            // Logika Animasi Progress Bar (5 Detik durasi story)
+            const progress = document.getElementById('story-progress');
+            progress.style.transition = 'none'; // Reset animasi
+            progress.style.width = '0%';
+            
+            setTimeout(() => {
+                progress.style.transition = 'width 5s linear';
+                progress.style.width = '100%';
+            }, 50);
+
+            // Auto-close saat bar selesai
+            clearTimeout(storyTimer);
+            storyTimer = setTimeout(() => {
+                closeStory();
+            }, 5000);
+            
+            lucide.createIcons();
+        };
+
+        const closeStory = () => {
+            document.getElementById('story-viewer-modal').classList.add('hidden');
+            clearTimeout(storyTimer);
+        };
+
+        const toggleLike = (postId) => {
+            if (isDemoMode && !currentUser) return alert("Silakan login untuk menyukai.");
+            const post = allPosts.find(p => p.id === postId);
+            if (!post) return;
+            
+            let likes = post.likedBy || [];
+            if (likes.includes(currentUser.uid)) {
+                likes = likes.filter(id => id !== currentUser.uid); // Un-like
+            } else {
+                likes.push(currentUser.uid); // Like
+                const btn = document.getElementById(`btn-like-${postId}`);
+                if(btn) { btn.style.transform = "scale(1.3)"; setTimeout(() => btn.style.transform = "scale(1)", 200); }
+            }
+            
+            if (!isDemoMode) {
+                // Update ke Firestore
+                db.collection('artifacts').doc(appId).collection('public').doc('data').collection('posts').doc(postId).update({ likedBy: likes });
+            } else {
+                post.likedBy = likes; renderFeed();
+            }
+        };
+
+        const toggleSave = (postId) => {
+            if (isDemoMode && !currentUser) return alert("Silakan login untuk menyimpan.");
+            if (savedPosts.has(postId)) {
+                savedPosts.delete(postId);
+                addNotification("Dihapus", "Postingan dihapus dari koleksimu.");
+            } else {
+                savedPosts.add(postId);
+                addNotification("Tersimpan", "Postingan disimpan ke koleksimu.");
+            }
+            renderFeed();
+        };
+
+        const handleComment = (postId) => {
+            if (isDemoMode && !currentUser) return alert("Silakan login untuk berkomentar.");
+            const inputElement = document.getElementById(`comment-input-${postId}`);
+            const text = inputElement.value.trim();
+            if (text !== '') {
+                const post = allPosts.find(p => p.id === postId);
+                if (!post) return;
+                
+                const comments = post.comments || [];
+                comments.push({ userId: currentUser.uid, userName: userStats.displayName, text: text, timestamp: Date.now() });
+                
+                if (!isDemoMode) {
+                    // Simpan komentar ke Firestore
+                    db.collection('artifacts').doc(appId).collection('public').doc('data').collection('posts').doc(postId).update({ comments: comments });
+                } else {
+                    post.comments = comments; renderFeed();
+                }
+                
+                addNotification("Komentar Terkirim", `Komentarmu telah diposting.`);
+                inputElement.value = '';
+                inputElement.blur();
+            }
+        };
+
+        // --- FITUR CHAT GLOBAL ---
+        const openChat = () => {
+            document.getElementById('chat-modal').classList.remove('hidden');
+            if(!isDemoMode) {
+                db.collection('artifacts').doc(appId).collection('public').doc('data').collection('chats')
+                  .orderBy('timestamp').onSnapshot(snap => {
+                      chatMessages = snap.docs.map(doc => doc.data());
+                      renderChat();
+                  }, err => console.error("Chat Error:", err));
+            } else {
+                renderChat();
+            }
+        };
+
+        const closeChat = () => document.getElementById('chat-modal').classList.add('hidden');
+
+        const renderChat = () => {
+            const list = document.getElementById('chat-messages');
+            if(chatMessages.length === 0) {
+                list.innerHTML = `<div class="text-center text-slate-400 mt-10 text-xs font-medium">Belum ada pesan di Global Chat. Mulai sapa teman-teman!</div>`;
+                return;
+            }
+            
+            list.innerHTML = chatMessages.map(m => {
+                const isMe = m.userId === currentUser?.uid;
+                return `
+                <div class="flex w-full ${isMe ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[75%] ${isMe ? 'bg-emerald-600 text-white rounded-tl-2xl rounded-tr-2xl rounded-bl-2xl' : 'bg-slate-100 text-slate-800 rounded-tr-2xl rounded-br-2xl rounded-bl-2xl'} p-3 shadow-sm">
+                        ${!isMe ? `<p class="text-[9px] font-black opacity-60 mb-1 tracking-wider">${m.userName}</p>` : ''}
+                        <p class="text-sm leading-relaxed">${m.text}</p>
+                    </div>
+                </div>
+                `;
+            }).join('');
+            list.scrollTop = list.scrollHeight; // Auto scroll ke bawah
+        };
+
+        const sendMessage = () => {
+            if (isDemoMode && !currentUser) return alert("Silakan login untuk mengirim pesan.");
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            if(!text) return;
+            
+            const msg = { text, userId: currentUser.uid, userName: userStats.displayName, timestamp: Date.now() };
+            
+            if(!isDemoMode) {
+                db.collection('artifacts').doc(appId).collection('public').doc('data').collection('chats').add(msg);
+            } else { 
+                chatMessages.push(msg); 
+                renderChat(); 
+            }
+            input.value = '';
+        };
+
+        const renderChallenges = () => {
+            const list = document.getElementById('challenges-list');
+            list.innerHTML = '';
+            [
+                { id: 'c1', title: 'Bawa Tumbler', xp: 50, icon: 'droplets' },
+                { id: 'c2', title: 'Hemat Listrik', xp: 30, icon: 'zap' }
+            ].forEach(c => {
+                const done = userStats.completedTasks.includes(c.id);
+                const div = document.createElement('div');
+                div.className = `p-6 bg-white border border-slate-100 rounded-[2rem] flex justify-between items-center ${done ? 'opacity-50' : ''}`;
+                div.innerHTML = `
+                    <div class="flex items-center gap-4"><div class="p-3 bg-emerald-50 rounded-xl text-emerald-600"><i data-lucide="${c.icon}"></i></div><div><h4 class="font-bold">${c.title}</h4><p class="text-[10px] text-emerald-600 font-bold uppercase">+${c.xp} XP</p></div></div>
+                    ${done ? '<i data-lucide="check-circle" class="text-emerald-500"></i>' : `<button onclick="openCamera('${c.id}', ${c.xp}, '${c.title}')" class="bg-slate-900 text-white p-2.5 rounded-xl"><i data-lucide="camera" class="w-5 h-5"></i></button>`}
+                `;
+                list.appendChild(div);
+            });
+            lucide.createIcons();
+        };
+
+        // IMAGE LOGIC
+        const compress = (base64) => {
+            return new Promise(res => {
+                const img = new Image(); img.src = base64;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const MAX = 600; let w = img.width, h = img.height;
+                    if (w > h) { if (w > MAX) { h *= MAX/w; w = MAX; } } else { if (h > MAX) { w *= MAX/h; h = MAX; } }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    res(canvas.toDataURL('image/jpeg', 0.6));
+                };
+            });
+        };
+
+        let postImg = null;
+        const previewImage = async (input) => {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    postImg = await compress(e.target.result);
+                    const p = document.getElementById('img-preview');
+                    p.src = postImg; p.classList.remove('hidden');
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        };
+
+        const createPost = async () => {
+            // Pengaman ganda agar demo user tidak bisa memanggil fungsi ini
+            if (isDemoMode) {
+                alert("Silakan login untuk membagikan aksi.");
+                return;
+            }
+            
+            const cap = document.getElementById('post-caption').value.trim();
+            const music = document.getElementById('post-music-select').value;
+            if (!cap || !postImg) return;
+            
+            // Ditambahkan properti default likedBy dan comments agar real-time interaksi tidak error
+            const post = { userId: currentUser.uid, userName: userStats.displayName, caption: cap, imageUrl: postImg, music, timestamp: Date.now(), likedBy: [], comments: [] };
+            
+            try {
+                await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('posts').add(post);
+                // Panggil Notifikasi saat posting berhasil
+                addNotification("Aksi Dibagikan!", "Postingan aksi hijaumu sudah dibagikan ke komunitas.");
+                
+                document.getElementById('post-caption').value = '';
+                document.getElementById('img-preview').classList.add('hidden');
+                postImg = null;
+                switchTab('feed');
+            } catch (error) {
+                console.error("Error Create Post:", error);
+                alert("Gagal memposting! Pastikan Security Rules Firestore Anda sudah diatur untuk mengizinkan proses Write.");
+            }
+        };
+
+        const updateStatsUI = () => {
+            document.getElementById('profile-name').innerText = userStats.displayName;
+            document.getElementById('profile-bio').innerText = userStats.bio;
+            document.getElementById('user-xp-display').innerText = userStats.xp;
+            document.getElementById('follower-count').innerText = userStats.followers;
+            document.getElementById('following-count').innerText = userStats.following;
+            
+            // Render Profile Grid Posts
+            const grid = document.getElementById('user-posts-grid');
+            const userPosts = allPosts.filter(p => p.userId === currentUser?.uid);
+            document.getElementById('user-post-count').innerText = userPosts.length;
+            
+            if (userPosts.length === 0) {
+                grid.innerHTML = `<div class="col-span-3 text-center py-10 text-slate-400 text-xs font-bold">Belum ada postingan.</div>`;
+            } else {
+                grid.innerHTML = userPosts.map(p => `
+                    <div class="aspect-square bg-slate-100 rounded-xl overflow-hidden shadow-sm hover:opacity-80 transition-opacity cursor-pointer">
+                        <img src="${p.imageUrl}" class="w-full h-full object-cover">
+                    </div>
+                `).join('');
+            }
+        };
+
+        const openEditProfile = () => {
+            document.getElementById('edit-name-input').value = userStats.displayName;
+            document.getElementById('edit-bio-input').value = userStats.bio;
+            document.getElementById('edit-profile-modal').classList.remove('hidden');
+        };
+        const closeEditProfile = () => document.getElementById('edit-profile-modal').classList.add('hidden');
+        const saveProfile = () => {
+            userStats.displayName = document.getElementById('edit-name-input').value;
+            userStats.bio = document.getElementById('edit-bio-input').value;
+            syncProfile(); // Simpan ke Firestore
+            updateStatsUI();
+            addNotification("Profil Diperbarui", "Perubahan profil kamu telah berhasil disimpan.");
+            closeEditProfile();
+        };
+
+        let currentChallenge = null;
+        const openCamera = (id, xp, title) => { currentChallenge = { id, xp, title }; document.getElementById('camera-modal').classList.remove('hidden'); };
+        const closeCamera = () => document.getElementById('camera-modal').classList.add('hidden');
+        const handleChallengePhoto = (input) => { if (input.files[0]) document.getElementById('camera-capture-btn').disabled = false; };
+        
+        const verifyChallenge = () => {
+            userStats.xp += currentChallenge.xp;
+            userStats.completedTasks.push(currentChallenge.id);
+            syncProfile(); // Simpan progres misi & XP ke Firestore
+            updateStatsUI();
+            closeCamera();
+            renderChallenges();
+            
+            // Panggil Notifikasi saat misi selesai
+            addNotification("Misi Selesai!", `Selamat! Kamu mendapat +${currentChallenge.xp} XP dari misi "${currentChallenge.title}".`);
+        };
+        document.getElementById('camera-capture-btn').onclick = verifyChallenge;
+
+    </script>
+</body>
+</html>
